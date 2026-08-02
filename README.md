@@ -1,59 +1,82 @@
 # 🥔 Potato IDE
 
-Potato IDE is a lightweight, high-performance developer editor built entirely in Rust using the `egui`/`eframe` GUI toolkit. It features a custom tabbed editor interface with syntax highlighting, an embedded terminal emulator, fuzzy search file navigation, and secure, cross-platform, multi-language code execution.
+A blazing fast, minimalist desktop code editor built with **Tauri v2**, **Rust**, and **Svelte 5**. 
+Potato IDE is designed to be lightweight like a terminal editor, but feature-rich like a modern IDE, complete with native Language Server Protocol (LSP) support, a built-in terminal, and an AI Agent integration.
 
-![Potato IDE Icon](assets/potato_icon.png)
+---
 
-## Key Features
+## ✨ Features
 
-- **🎯 Full-height Editor Click Target:** Improved hitbox logic extends the text editor panel to take up all available screen space. Clicking anywhere in the editor focuses the cursor immediately.
-- **⚡ Intuitive Autocomplete:** In-editor autocomplete list intercepts navigation and selection keys (`Tab`, `Enter`, `ArrowDown`, `ArrowUp`, `Escape`) to prevent keyboard events from leaking into the text buffer.
-- **💻 Integrated Terminal Emulator:** Fully-featured shell integration powered by `egui_term`. Focus management logic avoids "focus fights" by tracking panel focus cleanly.
-- **🛡️ Secure Multi-Language Execution:** Dynamic compilation and execution command builder that automatically maps files to their respective runners (Rust, Python, Go, Node.js, C, C++) based on file type.
-- **🔒 Command Injection Protection:** Built-in shell escaping rules protect against malicious or accidental command injection via paths containing spaces or quotes:
-  - **PowerShell (Windows):** Wraps paths in single quotes and doubles internal single quotes (`'C:\dir''s space\file'`).
-  - **POSIX Shell (Unix/Linux):** POSIX compliant single-quote escaping (`'/usr/bin/my'\''path'`).
+- **Universal LSP IntelliSense**: Native `CodeMirror 6` integration mapped directly to background language servers (`rust-analyzer`, `tsserver`, `pylsp`, etc.) via a custom Rust JSON-RPC bridge over Tauri IPC. 
+- **Fuzzy Command Palette (`Ctrl+P`)**: Navigate your entire workspace in milliseconds, powered natively by the blazing-fast `nucleo` Rust crate.
+- **Git Integration**: View side-by-side diffs instantly against HEAD using `@codemirror/merge`.
+- **Global Find & Replace (`Ctrl+Shift+H`)**: Bulk refactor your codebase seamlessly, backed natively by Ripgrep (`rg`).
+- **File Explorer**: Right-click to create, delete, and rename files natively.
+- **Built-in Terminal (`Ctrl+~`)**: Full xterm.js integration embedded right into the bottom panel.
+- **AI Agent Chat (`Ctrl+Shift+A`)**: Built-in AI assistant that automatically injects relevant codebase context into your prompts using a Ripgrep-powered "RAG-lite" pipeline.
 
-## Supported Languages (Run & Compile)
+---
 
-- **🦀 Rust (`.rs`):** Executes via `cargo run` if a Cargo project workspace is detected; compiles single files using `rustc`.
-- **🐍 Python (`.py`):** Runs via `python <file>`.
-- **🟨 JavaScript (`.js`):** Runs via `node <file>`.
-- **🔷 TypeScript (`.ts`):** Runs via `ts-node <file>`.
-- **🐹 Go (`.go`):** Runs via `go run <file>`.
-- **🟦 C/C++ (`.c`, `.cpp`, `.cc`, `.cxx`):** Compiles using `gcc`/`g++` and runs the resulting binary.
-- **💲 Shell & Scripts (`.sh`, `.bat`, `.cmd`, `.ps1`):** Runs the script natively in the terminal shell.
+## 🛠️ Architecture
 
-## Getting Started
+- **Frontend**: SvelteKit (SPA mode), Svelte 5 (Runes), CodeMirror 6.
+- **Backend**: Rust, Tauri v2.
+- **Communication**: Tauri IPC commands (No heavy WebSockets or local web servers needed).
+- **Styling**: Vanilla CSS with a clean, high-contrast OneDarkPro aesthetic.
+
+---
+
+## 🚀 Getting Started
 
 ### Prerequisites
 
-- [Rust Toolchain](https://rustup.rs/) (edition 2024 or later)
-- C Compiler (`gcc`/`g++`) if compiling C/C++ files
-- Corresponding interpreters (`python`, `node`, `go`, etc.) installed on your path for the languages you want to run.
+To run this IDE locally, you will need the standard Tauri prerequisites:
+- [Node.js](https://nodejs.org/en/) (v18+)
+- [Rust](https://www.rust-lang.org/tools/install)
+- [Ripgrep](https://github.com/BurntSushi/ripgrep) (Must be installed on your system PATH for global search and RAG features to work).
+- **Language Servers**: To get IntelliSense, you must install the respective language server binaries globally (e.g., `rust-analyzer` for Rust, `typescript-language-server` for JS/TS).
 
-### Running in Development
+### Installation
 
-To start the IDE in debug mode:
+1. Clone the repository and navigate into the folder:
+   ```bash
+   git clone <your-repo-url>
+   cd potato
+   ```
 
+2. Install the frontend dependencies:
+   ```bash
+   npm install
+   ```
+
+3. Start the IDE in development mode:
+   ```bash
+   npm run tauri dev
+   ```
+
+### Building for Production
+
+To compile a native `.exe`, `.app`, or `.AppImage` executable for your OS:
 ```bash
-cargo run
+npm run tauri build
 ```
 
-### Running Tests
+---
 
-To run the unit tests (including focus, autocomplete, and secure escaping tests):
+## ⌨️ Keyboard Shortcuts
 
-```bash
-cargo test
-```
+| Shortcut | Action |
+|----------|--------|
+| `Ctrl + P` | Open Fuzzy File Finder (Command Palette) |
+| `Ctrl + Shift + H` | Open Global Find & Replace |
+| `Ctrl + \`` | Toggle Terminal |
+| `Ctrl + Shift + A` | Toggle Agent Chat Panel |
+| `Ctrl + S` | Save Active File |
 
-### Building the Production Release
+---
 
-To compile the optimized, production-ready binary:
+## 🤝 Contributing
 
-```bash
-cargo build --release
-```
+This project is in active development! If you want to add support for a new language server, just open `src-tauri/src/core/lsp.rs` and add the binary map to the `get_server_command` function.
 
-The compiled executable will be located at `target/release/potato_ide.exe` (on Windows) or `target/release/potato_ide` (on macOS/Linux).
+**Enjoy your Potato! 🥔**
