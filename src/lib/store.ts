@@ -188,6 +188,11 @@ export async function openFile(path: string) {
 
 export const isDebugging = writable<boolean>(false);
 export const debugFrame = writable<string>('main() line 1');
+export const isVimMode = writable<boolean>(true);
+
+export function toggleVimMode() {
+	isVimMode.update(v => !v);
+}
 
 export function openBrowserPreviewTab(url: string = 'http://localhost:5173') {
 	const path = `browser://${encodeURIComponent(url)}`;

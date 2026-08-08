@@ -16,12 +16,12 @@
 	import { languages } from '@codemirror/language-data';
 	import { LanguageDescription } from '@codemirror/language';
 	import { initVimKeymap, currentVimMode } from '$lib/vimEngine';
+	import { isVimMode } from '$lib/store';
 	import VimStatusBar from '$lib/components/VimStatusBar.svelte';
 
 	let editorContainer: HTMLElement;
 	let view: EditorView;
 	let loadedPath = '';
-	let isVimMode = $state(true); // Enabled by default or via Settings
 
 	// Cache of EditorStates per file path so we don't lose cursor/undo history on tab switch
 	const editorStates = new Map<string, EditorState>();
@@ -208,7 +208,7 @@
 		// Attach Vim / Neovim Modal Keymap Engine
 		let vimKeymap = initVimKeymap(view);
 		const handleVimKey = (e: KeyboardEvent) => {
-			if (isVimMode && view) {
+			if (get(isVimMode) && view) {
 				if (vimKeymap.handleKey(e)) {
 					e.stopPropagation();
 				}
@@ -238,9 +238,7 @@
 </script>
 
 <div class="editor-container" bind:this={editorContainer}></div>
-{#if isVimMode}
-	<VimStatusBar />
-{/if}
+<VimStatusBar />
 
 <style>
 	.editor-container {

@@ -3,7 +3,8 @@
 		currentVimMode, showExPrompt, exCommandText, 
 		vimStatusMessage, executeExCommand 
 	} from '$lib/vimEngine';
-	import { Terminal, Shield, Check, Command } from 'lucide-svelte';
+	import { isVimMode, toggleVimMode } from '$lib/store';
+	import { Keyboard, Check, Terminal, ToggleLeft, ToggleRight } from 'lucide-svelte';
 
 	let inputEl = $state<HTMLInputElement | null>(null);
 	let outputMessage = $state<string | null>(null);
@@ -50,10 +51,22 @@
 		</div>
 	{/if}
 
-	<!-- Vim Mode Pill & Status Footer -->
+	<!-- Vim / VS Code Mode Switcher & Status Footer -->
 	<div class="vim-status-bar">
-		<div class="vim-mode-badge" class:normal={$currentVimMode === 'NORMAL'} class:insert={$currentVimMode === 'INSERT'} class:visual={$currentVimMode === 'VISUAL'}>
-			-- {$currentVimMode} --
+		<div class="mode-group">
+			<button class="toggle-mode-btn" onclick={toggleVimMode} title="Click to toggle between Vim Modal and VS Code Keybindings">
+				{#if $isVimMode}
+					<span class="mode-indicator vim">🟢 Vim / Neovim</span>
+				{:else}
+					<span class="mode-indicator vscode">⌨️ VS Code</span>
+				{/if}
+			</button>
+
+			{#if $isVimMode}
+				<div class="vim-mode-badge" class:normal={$currentVimMode === 'NORMAL'} class:insert={$currentVimMode === 'INSERT'} class:visual={$currentVimMode === 'VISUAL'}>
+					-- {$currentVimMode} --
+				</div>
+			{/if}
 		</div>
 
 		{#if outputMessage || $vimStatusMessage}
@@ -63,7 +76,11 @@
 		{/if}
 
 		<div class="vim-hints">
-			<span>Press <strong>Esc</strong> for Normal, <strong>i</strong> for Insert, <strong>:w</strong> to Save</span>
+			{#if $isVimMode}
+				<span>Press <strong>Esc</strong> for Normal, <strong>i</strong> for Insert, <strong>:w</strong> to Save</span>
+			{:else}
+				<span>Standard VS Code Shortcuts active (Ctrl+S, Ctrl+P, Ctrl+F, Ctrl+Z)</span>
+			{/if}
 		</div>
 	</div>
 </div>
@@ -108,6 +125,38 @@
 		padding: 3px 12px;
 		height: 24px;
 		color: var(--fg-muted);
+	}
+
+	.mode-group {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.toggle-mode-btn {
+		background: #21262d;
+		border: 1px solid var(--border-color);
+		border-radius: 4px;
+		padding: 1px 7px;
+		cursor: pointer;
+		font-family: var(--font-mono);
+		font-size: 11px;
+		transition: all 0.15s ease;
+		display: flex;
+		align-items: center;
+	}
+	.toggle-mode-btn:hover {
+		background: #30363d;
+		border-color: #58a6ff;
+	}
+
+	.mode-indicator.vim {
+		color: #4ade80;
+		font-weight: 600;
+	}
+	.mode-indicator.vscode {
+		color: #60a5fa;
+		font-weight: 600;
 	}
 
 	.vim-mode-badge {

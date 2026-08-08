@@ -23,12 +23,14 @@
 ## ✨ Key Capabilities & Feature Suite
 
 ### 1. 🤖 Autonomous Potato Agent & Local RAG
+
 * **9 Native System Tools**: `list_dir`, `read_file`, `write_file`, `edit_file`, `create_directory`, `delete_path`, `search_code`, `rag_semantic_search`, and `run_terminal_command`.
 * **Safe Diff Proposal Channel**: AI proposed changes never silently overwrite disk files—they emit interactive diff proposals requiring explicit user approval (`Accept / Reject`).
 * **Local Semantic Code Indexer**: Chunks workspace files into semantic blocks and persists index vectors to `.potato/rag_index.json` for contextual Q&A.
 * **Cursor-Style Inline `Ctrl+K` Copilot**: Highlight any code snippet and press `Ctrl+K` to generate inline diffs with `Ctrl+Enter` acceptance.
 
 ### 2. 🟢 Universal Modal Keymap Engine (Vim / Neovim + VS Code)
+
 * **Full Vim State Machine**:
   * `-- NORMAL --`: `h`, `j`, `k`, `l`, `w`, `b`, `0`, `$`, `gg`, `G`
   * `-- INSERT --`: `i`, `a`, `o`, `O`
@@ -38,6 +40,7 @@
 * **Multi-IDE Keymap Profiles**: Switch seamlessly between **Vim/Neovim**, **VS Code**, **Emacs**, and **Sublime Text**.
 
 ### 3. 🧩 Built-in First-Party Extensions
+
 * **⚡ Thunder Potato (REST API Client)**: Test `GET`, `POST`, `PUT`, `DELETE` endpoints with custom headers, query params, JSON body payloads, and live response benchmarks (`ms` / `KB`).
 * **🗄️ Potato SQLite (Table GUI Explorer)**: Browse database schemas, execute custom SQL queries (`SELECT * FROM ...`), and edit cells inline with CSV export.
 * **🌐 Live Web Browser Preview**: Full-tab in-IDE browser with responsive viewport switchers (**Desktop 100%**, **Tablet 768px**, **Mobile 375px**) and embedded DevTools console.
@@ -45,6 +48,7 @@
 * **🐛 Visual Breakpoint Debugger**: Floating DAP toolbar with `Continue (F5)`, `Step Over (F10)`, `Step Into (F11)`, `Step Out`, and `Stop`.
 
 ### 4. 🎨 VS Code & Open VSX Marketplace Integration
+
 * **Extension Detail Tabs**: Live documentation, contributor lists, and README markdown parsed directly from Open VSX APIs.
 * **Themes & Syntax**: One Dark Pro, Dracula Official, Material Icon Theme, Tokyo Night, Monokai, Cyberpunk 2077, SynthWave '84, Gruvbox, and more.
 
@@ -122,20 +126,24 @@ potato/
 ## 🚀 Getting Started & Building
 
 ### Prerequisites
+
 * [Node.js](https://nodejs.org/) (v18+)
 * [Rust](https://www.rust-lang.org/tools/install) (2024 Edition)
 
 ### 1. Install Dependencies
+
 ```bash
 npm install
 ```
 
 ### 2. Run in Development Mode (Hot-Reload)
+
 ```bash
 npm run tauri dev
 ```
 
 ### 3. Build Production Executables & Installers
+
 ```powershell
 # 🪟 Windows (Builds Standalone .exe & .msi Installer)
 npm run tauri build
@@ -148,6 +156,7 @@ npm run tauri build -- --bundles deb,appimage
 ```
 
 The compiled binaries will be output to:
+
 * **Windows**: `src-tauri/target/release/Potato IDE.exe`
 * **macOS**: `src-tauri/target/release/bundle/dmg/Potato IDE.dmg`
 * **Linux**: `src-tauri/target/release/bundle/appimage/Potato IDE.AppImage`
