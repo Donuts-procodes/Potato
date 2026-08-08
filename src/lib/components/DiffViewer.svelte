@@ -9,7 +9,7 @@
 	import { oneDark } from '@codemirror/theme-one-dark';
 	import { EditorView } from '@codemirror/view';
 
-	let { path, currentContent }: { path: string; currentContent: string } = $props();
+	let { path, currentContent, originalContent = undefined }: { path: string; currentContent: string; originalContent?: string } = $props();
 
 	let container: HTMLElement;
 	let ws = '';
@@ -20,11 +20,16 @@
 	onMount(() => {
 		let unmounted = false;
 		(async () => {
-			const relPath = path.replace(ws.replace(/\\/g, '/') + '/', '').replace(/\\/g, '/');
-			let originalContent = '';
-			try {
-				originalContent = await invoke<string>('git_diff', { path: relPath });
-			} catch { /* untracked */ }
+			let aDoc = originalContent;
+			
+			if (aDoc === undefined) {
+				const relPath = path.replace(ws.replace(/\\/g, '/') + '/', '').replace(/\\/g, '/');
+				try {
+					aDoc = await invoke<string>('git_diff', { path: relPath });
+				} catch {
+					aDoc = ''; // untracked
+				}
+			}
 
 			if (unmounted) return;
 

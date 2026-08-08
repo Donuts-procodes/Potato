@@ -1,37 +1,77 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { runTerminalCommand, workspace } from '$lib/store';
+	import { onMount, onDestroy } from 'svelte';
+	import { workspace, settings } from '$lib/store';
+	import { invoke } from '@tauri-apps/api/core';
+	import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 	import 'xterm/css/xterm.css';
 
-	let { selectedShell = 'powershell', isActive = true, onFocus = () => {} } = $props<{ selectedShell?: string, isActive?: boolean, onFocus?: () => void }>();
+	let { id = 1, selectedShell = 'powershell', isActive = true, onFocus = () => {} } = $props<{ id?: number, selectedShell?: string, isActive?: boolean, onFocus?: () => void }>();
 
 	let container: HTMLElement;
 	let term: any;
-	let currentLine = '';
 	let ws = '';
-	
-	let promptFn: () => void = () => {};
+	let unlistenData: UnlistenFn;
+	let unlistenExit: UnlistenFn;
+	let fitAddon: any;
+
+	function getTerminalTheme() {
+		if (typeof document === 'undefined') return {};
+		const styles = getComputedStyle(document.documentElement);
+		
+		const bg = styles.getPropertyValue('--bg-panel').trim() || styles.getPropertyValue('--bg-base').trim() || '#181825';
+		const fg = styles.getPropertyValue('--fg-base').trim() || '#cdd6f4';
+		const accent = styles.getPropertyValue('--fg-accent').trim() || '#89b4fa';
+		const muted = styles.getPropertyValue('--fg-muted').trim() || '#9399b2';
+		const error = styles.getPropertyValue('--fg-error').trim() || '#f38ba8';
+
+		return {
+			background: bg,
+			foreground: fg,
+			cursor: accent,
+			cursorAccent: bg,
+			selectionBackground: 'rgba(255, 255, 255, 0.18)',
+			black: bg,
+			brightBlack: muted,
+			red: error,
+			green: '#a6e3a1',
+			yellow: '#f9e2af',
+			blue: accent,
+			magenta: '#cba6f7',
+			cyan: '#94e2d5',
+			white: fg,
+			brightWhite: '#ffffff',
+		};
+	}
+
+	function updateTerminalTheme() {
+		if (term) {
+			term.options.theme = getTerminalTheme();
+		}
+	}
 
 	workspace.subscribe(v => {
 		ws = v;
 	});
 
+	settings.subscribe(() => {
+		setTimeout(updateTerminalTheme, 50);
+	});
+
 	export function clearTerminal() {
 		if (term) {
 			term.clear();
-			term.write('\x1b[2J\x1b[3J\x1b[H');
-			promptFn();
 		}
 	}
 
 	export function switchShell(newShell: string) {
-		term.write(`\r\n\x1b[33mSwitched shell to ${newShell}\x1b[0m`);
-		promptFn();
+		if (term) {
+			term.write(`\r\n\x1b[33mCannot hot-swap running PTY shell. Please open a new terminal tab.\x1b[0m\r\n`);
+		}
 	}
 
 	onMount(() => {
 		let unmounted = false;
-		let fit: any;
+		let observer: MutationObserver | null = null;
 		
 		(async () => {
 			const { Terminal } = await import('xterm');
@@ -40,146 +80,71 @@
 			if (unmounted) return;
 
 			term = new Terminal({
-				theme: {
-					background: '#21252b',
-					foreground: '#abb2bf',
-					cursor: '#528bff',
-					black: '#282c34',
-					brightBlack: '#4b5263',
-					red: '#e06c75',
-					green: '#98c379',
-					yellow: '#e5c07b',
-					blue: '#61afef',
-					magenta: '#c678dd',
-					cyan: '#56b6c2',
-					white: '#abb2bf',
-					brightWhite: '#ffffff',
-				},
+				theme: getTerminalTheme(),
 				fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
 				fontSize: 13,
 				cursorBlink: true,
-				convertEol: true,
 			});
 
-			fit = new FitAddon();
-			term.loadAddon(fit);
+			fitAddon = new FitAddon();
+			term.loadAddon(fitAddon);
 			term.open(container);
-			fit.fit();
+			fitAddon.fit();
 
-			promptFn = () => {
-				const displayWs = ws || '~';
-				if (selectedShell === 'powershell') {
-					term.write(`\r\nPS ${displayWs}> `);
-				} else if (selectedShell === 'bash') {
-					term.write(`\r\n\x1b[32m${displayWs}\x1b[0m $ `);
-				} else {
-					term.write(`\r\n${displayWs}> `);
-				}
-			};
-
-			term.write('  \x1b[36mPotato IDE Terminal\x1b[0m — type commands below\r\n');
-			promptFn();
-
-			let history: string[] = [];
-			let historyIndex = -1;
-
-			term.onKey(async ({ key, domEvent }: any) => {
-				const ev = domEvent as KeyboardEvent;
-
-				if (ev.ctrlKey && ev.key === 'c') {
-					currentLine = '';
-					term.write('^C\r\n');
-					promptFn();
-					return;
-				}
-
-				if (ev.ctrlKey && ev.key === 'v') {
-					try {
-						const text = await navigator.clipboard.readText();
-						currentLine += text;
-						term.write(text);
-					} catch(e) {}
-					return;
-				}
-
-				const code = ev.keyCode;
-
-				if (code === 13) { // Enter
-					term.write('\r\n');
-					if (currentLine.trim()) {
-						const cmd = currentLine.trim();
-						history.push(cmd);
-						historyIndex = history.length;
-						currentLine = '';
-						try {
-							const out = await runTerminalCommand(cmd, selectedShell);
-							if (out) term.write(out.replace(/\n/g, '\r\n'));
-						} catch (e: any) {
-							term.write(`\x1b[31m${e}\x1b[0m`);
-						}
-					}
-					promptFn();
-				} else if (code === 8) { // Backspace
-					if (currentLine.length > 0) {
-						currentLine = currentLine.slice(0, -1);
-						term.write('\b \b');
-					}
-				} else if (code === 38) { // Up Arrow
-					if (historyIndex > 0) {
-						while(currentLine.length > 0) { term.write('\b \b'); currentLine = currentLine.slice(0, -1); }
-						historyIndex--;
-						currentLine = history[historyIndex];
-						term.write(currentLine);
-					}
-				} else if (code === 40) { // Down Arrow
-					if (historyIndex < history.length - 1) {
-						while(currentLine.length > 0) { term.write('\b \b'); currentLine = currentLine.slice(0, -1); }
-						historyIndex++;
-						currentLine = history[historyIndex];
-						term.write(currentLine);
-					} else if (historyIndex === history.length - 1) {
-						while(currentLine.length > 0) { term.write('\b \b'); currentLine = currentLine.slice(0, -1); }
-						historyIndex++;
-						currentLine = '';
-					}
-				} else if (!ev.altKey && !ev.ctrlKey && !ev.metaKey && key.length === 1) {
-					currentLine += key;
-					term.write(key);
-				}
+			// Listen for theme attribute mutations on html element
+			observer = new MutationObserver(() => {
+				updateTerminalTheme();
+			});
+			observer.observe(document.documentElement, {
+				attributes: true,
+				attributeFilter: ['data-theme', 'style']
 			});
 
-			import('$lib/store').then(({ terminalCommandQueue }) => {
-				const unsub = terminalCommandQueue.subscribe(cmd => {
-					// Hack: when a command is queued, run it in the currently active group's first or active terminal.
-					// We'll just check if this terminal's container is visible/attached.
-					if (cmd && container && container.offsetParent !== null && isActive) {
-						term.write(cmd + '\r\n');
-						
-						// Try to run it natively via backend
-						runTerminalCommand(cmd, selectedShell).then(out => {
-							if (out) term.write(out.replace(/\n/g, '\r\n'));
-							promptFn();
-						}).catch((e: any) => {
-							term.write(`\x1b[31m${e}\x1b[0m`);
-							promptFn();
-						});
-					}
+			// Listen for PTY data
+			unlistenData = await listen<number[]>(`pty-data-${id}`, (event) => {
+				const data = new Uint8Array(event.payload);
+				term.write(data);
+			});
+
+			unlistenExit = await listen(`pty-exit-${id}`, () => {
+				term.write('\r\n\x1b[31m[Process exited]\x1b[0m\r\n');
+			});
+
+			// Spawn PTY in Rust
+			try {
+				await invoke('spawn_pty', {
+					id,
+					shell: selectedShell,
+					cols: term.cols,
+					rows: term.rows,
+					cwd: ws || '.'
 				});
-				(container as any).cleanupQueue = unsub;
+			} catch (e: any) {
+				term.write(`\r\n\x1b[31mFailed to spawn PTY: ${e}\x1b[0m\r\n`);
+			}
+
+			// Send input to PTY
+			term.onData((data: string) => {
+				invoke('write_pty', { id, data }).catch(console.error);
 			});
 
-			const ro = new ResizeObserver(() => fit.fit());
+			const ro = new ResizeObserver(() => {
+				fitAddon.fit();
+				invoke('resize_pty', { id, cols: term.cols, rows: term.rows }).catch(console.error);
+			});
 			ro.observe(container);
 			
 			container.addEventListener('focusin', onFocus);
 			container.addEventListener('click', onFocus);
 
-			// Save cleanup
 			(container as any).cleanup = () => {
+				if (observer) observer.disconnect();
 				ro.disconnect();
 				container.removeEventListener('focusin', onFocus);
 				container.removeEventListener('click', onFocus);
 				term.dispose();
+				if (unlistenData) unlistenData();
+				if (unlistenExit) unlistenExit();
 			};
 		})();
 
@@ -206,7 +171,6 @@
 		border-right: none;
 	}
 	
-	/* Xterm overrides */
 	:global(.xterm-viewport) {
 		overflow-y: auto !important;
 	}

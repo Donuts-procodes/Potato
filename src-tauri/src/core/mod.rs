@@ -1,3 +1,9 @@
 pub mod config;
+pub mod diagnostics;
+pub mod extensions;
 pub mod lsp;
+pub mod pty;
+pub mod rag_indexer;
 pub mod settings;
+pub mod task_runner;
+pub mod watcher;

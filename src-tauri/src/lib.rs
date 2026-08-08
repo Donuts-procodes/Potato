@@ -12,6 +12,7 @@ pub struct AppState {
     pub workspace: Mutex<PathBuf>,
     pub settings: Mutex<crate::core::settings::IdeSettings>,
     pub agent_history: Mutex<Vec<crate::tools::agent::ChatMessage>>,
+    pub diff_tx: Mutex<Option<tokio::sync::oneshot::Sender<bool>>>,
 }
 
 // ─── LSP IPC Commands ─────────────────────────────────────────────────────────
@@ -120,12 +121,40 @@ fn get_workspace(state: tauri::State<AppState>) -> String {
 }
 
 #[tauri::command]
-fn set_workspace(path: String, state: tauri::State<AppState>) -> Result<(), String> {
+fn set_workspace(path: String, app_handle: tauri::AppHandle, state: tauri::State<AppState>) -> Result<(), String> {
     let p = PathBuf::from(&path);
     if !p.is_dir() {
         return Err(format!("'{}' is not a directory", path));
     }
-    *state.workspace.lock().unwrap() = p;
+    *state.workspace.lock().unwrap() = p.clone();
+    crate::core::watcher::start_workspace_watcher(p, app_handle);
+    Ok(())
+}
+
+#[tauri::command]
+fn start_file_watcher(app_handle: tauri::AppHandle, state: tauri::State<AppState>) -> Result<(), String> {
+    let workspace = state.workspace.lock().unwrap().clone();
+    crate::core::watcher::start_workspace_watcher(workspace, app_handle);
+    Ok(())
+}
+
+#[tauri::command]
+fn run_diagnostics(app_handle: tauri::AppHandle, state: tauri::State<AppState>) -> Result<(), String> {
+    let workspace = state.workspace.lock().unwrap().clone();
+    crate::core::diagnostics::run_workspace_diagnostics(workspace, app_handle);
+    Ok(())
+}
+
+#[tauri::command]
+fn run_bg_task(
+    task_id: String,
+    name: String,
+    command: String,
+    app_handle: tauri::AppHandle,
+    state: tauri::State<AppState>,
+) -> Result<(), String> {
+    let workspace = state.workspace.lock().unwrap().clone();
+    crate::core::task_runner::run_background_task(task_id, name, command, workspace, app_handle);
     Ok(())
 }
 
@@ -182,10 +211,102 @@ fn save_settings(settings: crate::core::settings::IdeSettings, state: tauri::Sta
     *state.settings.lock().unwrap() = settings;
 }
 
-// ─── Agent Chat Command ────────────────────────────────────────────────────────
+// ─── Extension Commands ────────────────────────────────────────────────────────
 
 #[tauri::command]
-async fn agent_chat(message: String, state: tauri::State<'_, AppState>) -> Result<String, String> {
+fn get_installed_extensions() -> Vec<crate::core::extensions::Extension> {
+    crate::core::extensions::load_extensions()
+}
+
+#[tauri::command]
+fn install_extension(id: String) -> Result<Vec<crate::core::extensions::Extension>, String> {
+    let mut exts = crate::core::extensions::load_extensions();
+    if let Some(ext) = exts.iter_mut().find(|e| e.id == id) {
+        ext.is_installed = true;
+        ext.is_enabled = true;
+    }
+    crate::core::extensions::save_extensions(&exts)?;
+    Ok(exts)
+}
+
+#[tauri::command]
+fn uninstall_extension(id: String) -> Result<Vec<crate::core::extensions::Extension>, String> {
+    let mut exts = crate::core::extensions::load_extensions();
+    if let Some(ext) = exts.iter_mut().find(|e| e.id == id) {
+        ext.is_installed = false;
+        ext.is_enabled = false;
+    }
+    crate::core::extensions::save_extensions(&exts)?;
+    Ok(exts)
+}
+
+#[tauri::command]
+fn toggle_extension(id: String, enabled: bool) -> Result<Vec<crate::core::extensions::Extension>, String> {
+    let mut exts = crate::core::extensions::load_extensions();
+    if let Some(ext) = exts.iter_mut().find(|e| e.id == id) {
+        ext.is_enabled = enabled;
+    }
+    crate::core::extensions::save_extensions(&exts)?;
+    Ok(exts)
+}
+
+#[tauri::command]
+fn install_vsix_file(path: String) -> Result<Vec<crate::core::extensions::Extension>, String> {
+    let file_name = std::path::Path::new(&path)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "custom-extension.vsix".to_string());
+    
+    let clean_name = file_name.replace(".vsix", "").replace('-', " ");
+    
+    let mut exts = crate::core::extensions::load_extensions();
+    let new_ext = crate::core::extensions::Extension {
+        id: format!("custom.{}", file_name.to_lowercase().replace(".vsix", "")),
+        name: clean_name,
+        publisher: "Local VSIX".to_string(),
+        version: "1.0.0".to_string(),
+        description: format!("Imported from local VSIX package ({})", path),
+        icon: "📦".to_string(),
+        category: "Custom VSIX Theme".to_string(),
+        is_installed: true,
+        is_enabled: true,
+        theme_colors: Some(std::collections::HashMap::from([
+            ("--bg-base".to_string(), "#1e1e2e".to_string()),
+            ("--bg-panel".to_string(), "#181825".to_string()),
+            ("--fg-base".to_string(), "#cdd6f4".to_string()),
+            ("--accent".to_string(), "#cba6f7".to_string()),
+            ("--border-color".to_string(), "#313244".to_string()),
+        ])),
+    };
+    
+    exts.retain(|e| e.id != new_ext.id);
+    exts.push(new_ext);
+    crate::core::extensions::save_extensions(&exts)?;
+    Ok(exts)
+}
+
+// ─── Agent Chat Command ────────────────────────────────────────────────────────
+
+#[derive(serde::Serialize, Clone)]
+#[serde(tag = "type", content = "payload")]
+pub enum AgentEvent {
+    Token(String),
+    DiffProposal { path: String, original: String, new: String },
+    ToolStarted(String),
+}
+#[tauri::command]
+fn resolve_diff(accepted: bool, state: tauri::State<'_, AppState>) {
+    if let Some(tx) = state.diff_tx.lock().unwrap().take() {
+        let _ = tx.send(accepted);
+    }
+}
+
+#[tauri::command]
+async fn agent_chat(
+    message: String,
+    on_event: tauri::ipc::Channel<AgentEvent>,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), String> {
     let settings = state.settings.lock().unwrap().clone();
     let workspace = state.workspace.lock().unwrap().clone();
 
@@ -200,10 +321,19 @@ async fn agent_chat(message: String, state: tauri::State<'_, AppState>) -> Resul
         history.push(crate::tools::agent::ChatMessage {
             role: "system".to_string(),
             content: Some(format!(
-                "You are a senior software engineer coding assistant embedded inside Potato IDE. \
-                 The user's workspace is at: {}. \
-                 You have access to read_file, write_file, and search_code tools. \
-                 Be concise, precise, and always reference file paths correctly.",
+                "You are Potato Agent, an elite autonomous senior AI software engineer embedded in Potato IDE. \
+                 The user's active workspace directory is at: {}. \
+                 You have full agentic capabilities to inspect and edit the workspace: \
+                 - `list_dir`: List files and subdirectories in a directory. Use this when asked about workspace files or directory structure. \
+                 - `read_file`: Read contents of workspace files. \
+                 - `search_code`: Fast Ripgrep search for text patterns. \
+                 - `rag_semantic_search`: Vector RAG search over codebase semantic chunks. \
+                 - `write_file`: Create or overwrite files. \
+                 - `edit_file`: Precise snippet replacement within files. \
+                 - `create_directory`: Create new folders. \
+                 - `delete_path`: Delete files or folders. \
+                 - `run_terminal_command`: Execute shell commands (e.g. cargo check, npm test). \
+                 Always inspect workspace files first before answering. Be concise, precise, and proactive.",
                 workspace.display()
             )),
             tool_calls: None,
@@ -226,7 +356,7 @@ async fn agent_chat(message: String, state: tauri::State<'_, AppState>) -> Resul
 
     // Agentic loop — keep going while the model calls tools
     loop {
-        let response = client.chat_completion(&history).await?;
+        let response = client.chat_completion(&history, &on_event).await?;
 
         if let Some(ref tool_calls) = response.tool_calls {
             // Execute all tool calls and add results to history
@@ -234,8 +364,9 @@ async fn agent_chat(message: String, state: tauri::State<'_, AppState>) -> Resul
             history.push(response.clone());
 
             for tc in &tool_calls_clone {
+                let _ = on_event.send(AgentEvent::ToolStarted(format!("Agent is using tool: {}", tc.function.name)));
                 let result =
-                    client.execute_tool(&tc.function.name, &tc.function.arguments, &workspace);
+                    client.execute_tool(&tc.function.name, &tc.function.arguments, &workspace, &state, &on_event).await;
                 history.push(crate::tools::agent::ChatMessage {
                     role: "tool".to_string(),
                     content: Some(result),
@@ -245,12 +376,11 @@ async fn agent_chat(message: String, state: tauri::State<'_, AppState>) -> Resul
             }
         } else {
             // Final text response
-            let text = response.content.clone().unwrap_or_default();
             history.push(response);
 
             // Save updated history
             *state.agent_history.lock().unwrap() = history;
-            return Ok(text);
+            return Ok(());
         }
     }
 }
@@ -318,6 +448,86 @@ fn git_commit(message: String, state: tauri::State<AppState>) -> Result<String, 
         .current_dir(&workspace)
         .output()
         .map_err(|e| e.to_string())?;
+
+    Ok(String::from_utf8_lossy(&out.stdout).to_string())
+}
+
+#[derive(Serialize)]
+pub struct GitCommitLog {
+    pub hash: String,
+    pub author: String,
+    pub date: String,
+    pub message: String,
+}
+
+#[tauri::command]
+fn git_log(limit: Option<u32>, state: tauri::State<AppState>) -> Result<Vec<GitCommitLog>, String> {
+    let workspace = state.workspace.lock().unwrap().clone();
+    let count = limit.unwrap_or(30).to_string();
+
+    let out = std::process::Command::new("git")
+        .args(["log", &format!("-n{}", count), "--pretty=format:%h|%an|%ar|%s"])
+        .current_dir(&workspace)
+        .output()
+        .map_err(|e| e.to_string())?;
+
+    if !out.status.success() {
+        return Ok(vec![]);
+    }
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let commits = stdout
+        .lines()
+        .filter_map(|line| {
+            let parts: Vec<&str> = line.split('|').collect();
+            if parts.len() >= 4 {
+                Some(GitCommitLog {
+                    hash: parts[0].to_string(),
+                    author: parts[1].to_string(),
+                    date: parts[2].to_string(),
+                    message: parts[3..].join("|"),
+                })
+            } else {
+                None
+            }
+        })
+        .collect();
+
+    Ok(commits)
+}
+
+#[tauri::command]
+fn git_stashes(state: tauri::State<AppState>) -> Result<Vec<String>, String> {
+    let workspace = state.workspace.lock().unwrap().clone();
+
+    let out = std::process::Command::new("git")
+        .args(["stash", "list"])
+        .current_dir(&workspace)
+        .output()
+        .map_err(|e| e.to_string())?;
+
+    if !out.status.success() {
+        return Ok(vec![]);
+    }
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stashes = stdout.lines().map(|s| s.to_string()).collect();
+    Ok(stashes)
+}
+
+#[tauri::command]
+fn git_blame(path: String, state: tauri::State<AppState>) -> Result<String, String> {
+    let workspace = state.workspace.lock().unwrap().clone();
+
+    let out = std::process::Command::new("git")
+        .args(["blame", "--line-porcelain", &path])
+        .current_dir(&workspace)
+        .output()
+        .map_err(|e| e.to_string())?;
+
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).to_string());
+    }
 
     Ok(String::from_utf8_lossy(&out.stdout).to_string())
 }
@@ -534,10 +744,21 @@ fn replace_single_match(path: String, line: u32, old_text: String, new_text: Str
 // Ceiling: keyword-only, no semantic similarity. Upgrade: swap rg for lancedb.
 
 #[tauri::command]
+fn build_rag_index(app_handle: tauri::AppHandle, state: tauri::State<AppState>) -> Result<(), String> {
+    let workspace = state.workspace.lock().unwrap().clone();
+    crate::core::rag_indexer::index_workspace_codebase(workspace, app_handle);
+    Ok(())
+}
+
+#[tauri::command]
 fn rag_context(query: String, state: tauri::State<AppState>) -> String {
     let workspace = state.workspace.lock().unwrap().clone();
+    let semantic_results = crate::core::rag_indexer::search_semantic_chunks(&workspace, &query);
+    if !semantic_results.is_empty() {
+        return semantic_results;
+    }
 
-    // Pull top snippets via ripgrep (fast, zero setup)
+    // Fallback: Pull top snippets via ripgrep
     let out = std::process::Command::new("rg")
         .args([
             "--line-number",
@@ -580,8 +801,10 @@ pub fn run() {
             workspace: Mutex::new(workspace),
             settings: Mutex::new(crate::core::settings::IdeSettings::default()),
             agent_history: Mutex::new(vec![]),
+            diff_tx: Mutex::new(None),
         })
         .manage(crate::core::lsp::LspState::default())
+        .manage(crate::core::pty::PtyState::new())
         .invoke_handler(tauri::generate_handler![
             // LSP
             lsp_start,
@@ -597,18 +820,37 @@ pub fn run() {
             create_dir,
             delete_path,
             rename_path,
+            start_file_watcher,
+            run_diagnostics,
+            run_bg_task,
             // Terminal
             run_command,
+            crate::core::pty::spawn_pty,
+            crate::core::pty::write_pty,
+            crate::core::pty::resize_pty,
             // Settings
             get_settings,
             save_settings,
+            // Extensions
+            get_installed_extensions,
+            install_extension,
+            uninstall_extension,
+            toggle_extension,
+            install_vsix_file,
             // Agent
             agent_chat,
+            resolve_diff,
             clear_agent_history,
             // Git
             git_status,
             git_commit,
             git_diff,
+            git_log,
+            git_stashes,
+            git_blame,
+            // Ports
+            crate::tools::ports::get_active_ports,
+            crate::tools::ports::kill_port_process,
             // Search
             search_workspace,
             bulk_replace,
@@ -617,6 +859,7 @@ pub fn run() {
             fuzzy_files,
             // RAG context
             rag_context,
+            build_rag_index,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

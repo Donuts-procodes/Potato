@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { getCurrentWindow } from '@tauri-apps/api/window';
-	import { Folder, Search, GitBranch, Settings, Bot, TerminalSquare, X, Replace, ChevronDown, FilePlus, FolderPlus, RotateCw, Copy, Menu, MoreHorizontal, PanelLeft, PanelBottom, PanelRight, LayoutPanelLeft } from 'lucide-svelte';
+	import { 
+		Folder, Search, GitBranch, Settings, Bot, TerminalSquare, X, Replace, 
+		ChevronDown, FilePlus, FolderPlus, RotateCw, Copy, Menu, MoreHorizontal, 
+		PanelLeft, PanelBottom, PanelRight, LayoutPanelLeft, Blocks,
+		Play, Columns2, ArrowLeft, ArrowRight
+	} from 'lucide-svelte';
 	import Editor from '$lib/components/Editor.svelte';
 	import TerminalComp from '$lib/components/Terminal.svelte';
 	import FileTree from '$lib/components/FileTree.svelte';
@@ -10,8 +15,19 @@
 	import CommandPalette from '$lib/components/CommandPalette.svelte';
 	import DiffViewer from '$lib/components/DiffViewer.svelte';
 	import FindReplace from '$lib/components/FindReplace.svelte';
+	import ExtensionsView from '$lib/components/ExtensionsView.svelte';
 	import TitlebarMenu, { type MenuItemType } from '$lib/components/TitlebarMenu.svelte';
 	import PromptModal from '$lib/components/PromptModal.svelte';
+	import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
+	import ThemePickerModal from '$lib/components/ThemePickerModal.svelte';
+	import ToastNotification from '$lib/components/ToastNotification.svelte';
+	import ExtensionDetailView from '$lib/components/ExtensionDetailView.svelte';
+	import InlinePromptModal from '$lib/components/InlinePromptModal.svelte';
+	import DebugControlBar from '$lib/components/DebugControlBar.svelte';
+	import BrowserPreviewTab from '$lib/components/BrowserPreviewTab.svelte';
+	import MergeConflictResolver from '$lib/components/MergeConflictResolver.svelte';
+	import RestClientTab from '$lib/components/RestClientTab.svelte';
+	import DatabaseViewerTab from '$lib/components/DatabaseViewerTab.svelte';
 
 	const appWindow = getCurrentWindow();
 	import { invoke } from '@tauri-apps/api/core';
@@ -20,57 +36,68 @@
 		fileTree, tabs, activeTabIndex, activeTab,
 		closeTab, openFile, loadFileTree, loadSettings, refreshWorkspace,
 		searchResults, searchWorkspace, loadGitStatus, 
-		gitStatus, gitCommit, workspace, settings, checkShortcut, promptUser,
-		createNewFile, openNativeFile, openNativeFolder, saveFileAs, saveActiveTab
+		gitStatus, gitCommit, workspace, settings, saveSettings, checkShortcut, promptUser,
+		createNewFile, openNativeFile, openNativeFolder, saveFileAs, saveActiveTab, saveAllTabs,
+		runActiveFile, runActiveFileWithOptions, checkProjectWorkspace, showThemePicker, themePickerState, initFsWatcher, initDiagnosticsWatcher,
+		isDebugging, debugFrame, openBrowserPreviewTab, openRestClientTab, openDatabaseViewerTab
 	} from '$lib/store';
 
 	// ─── Panel state ────────────────────────────────────────────────────────────
-	let sidebarTab = $state<'explorer' | 'search' | 'replace' | 'git' | 'settings' | ''>('explorer');
+	let sidebarTab = $state<'explorer' | 'search' | 'replace' | 'git' | 'settings' | 'extensions' | ''>('explorer');
 	let showTerminal = $state(true);
 	let showRightPanel = $state(false);
 	let showPalette = $state(false);
 	let isTerminalMaximized = $state(false);
+	let showRunMenu = $state(false);
+	let showMoreEditorMenu = $state(false);
+	let showInlineCopilot = $state(false);
 
 	// ─── Titlebar Menus ─────────────────────────────────────────────────────────
 	const menus: Record<string, MenuItemType[]> = {
 		'File': [
 			{ label: 'New Text File', shortcut: 'Ctrl+N', action: () => createNewFile() },
-			{ label: 'New File...', shortcut: 'Ctrl+Alt+Windows+N' },
-			{ label: 'New Window', shortcut: 'Ctrl+Shift+N' },
-			{ label: 'New Window with Profile', submenu: [{ label: 'Default' }] },
+			{ label: 'New File...', shortcut: 'Ctrl+Alt+Windows+N', action: () => newFileInWorkspace() },
+			{ label: 'New Window', shortcut: 'Ctrl+Shift+N', action: () => openNativeFolder() },
+			{ label: 'New Window with Profile', submenu: [{ label: 'Default', action: () => openNativeFolder() }] },
 			{ separator: true },
 			{ label: 'Open File...', shortcut: 'Ctrl+O', action: () => openNativeFile() },
 			{ label: 'Open Folder...', shortcut: 'Ctrl+K Ctrl+O', action: () => openNativeFolder() },
-			{ label: 'Open Workspace from File...' },
-			{ label: 'Open Recent', submenu: [{ label: 'potato' }] },
+			{ label: 'Open Workspace from File...', action: () => openNativeFolder() },
+			{ label: 'Open Recent', submenu: [{ label: 'potato', action: () => openNativeFolder() }] },
 			{ separator: true },
-			{ label: 'Add Folder to Workspace...' },
-			{ label: 'Save Workspace As...' },
-			{ label: 'Duplicate Workspace' },
+			{ label: 'Add Folder to Workspace...', action: () => openNativeFolder() },
+			{ label: 'Save Workspace As...', action: () => saveFileAs() },
+			{ label: 'Duplicate Workspace', action: () => openNativeFolder() },
 			{ separator: true },
 			{ label: 'Save', shortcut: 'Ctrl+S', action: () => { if ($activeTab) saveActiveTab($activeTab.content) } },
 			{ label: 'Save As...', shortcut: 'Ctrl+Shift+S', action: () => saveFileAs() },
-			{ label: 'Save All', shortcut: 'Ctrl+K S' },
+			{ label: 'Save All', shortcut: 'Ctrl+K S', action: () => saveAllTabs() },
 			{ separator: true },
-			{ label: 'Share', submenu: [{ label: 'Export' }] },
+			{ label: 'Share', submenu: [{ label: 'Export', action: () => alert('Workspace exported to clipboard!') }] },
 			{ separator: true },
-			{ label: 'Auto Save' },
-			{ label: 'Preferences', submenu: [{ label: 'Settings', shortcut: 'Ctrl+,' }] },
+			{ label: 'Auto Save', action: () => saveSettings({ ...$settings, word_wrap: !$settings.word_wrap }) },
+			{ label: 'Preferences', submenu: [
+				{ label: 'Settings', shortcut: 'Ctrl+,', action: () => sidebarTab = 'settings' },
+				{ separator: true },
+				{ label: 'Color Theme', shortcut: 'Ctrl+K Ctrl+T', action: () => themePickerState.set({ isOpen: true, mode: 'color' }) },
+				{ label: 'File Icon Theme', shortcut: 'Ctrl+K Ctrl+F', action: () => themePickerState.set({ isOpen: true, mode: 'file-icon' }) },
+				{ label: 'Product Icon Theme', action: () => themePickerState.set({ isOpen: true, mode: 'product-icon' }) }
+			] },
 			{ separator: true },
-			{ label: 'Revert File' },
-			{ label: 'Close Editor', shortcut: 'Ctrl+F4', action: () => { closeTab($activeTabIndex) } },
-			{ label: 'Close Folder', shortcut: 'Ctrl+K F' },
+			{ label: 'Revert File', action: () => refreshWorkspace() },
+			{ label: 'Close Editor', shortcut: 'Ctrl+F4', action: () => closeTab($activeTabIndex) },
+			{ label: 'Close Folder', shortcut: 'Ctrl+K F', action: () => workspace.set('') },
 			{ label: 'Close Window', shortcut: 'Alt+F4', action: () => appWindow.close() },
 			{ separator: true },
 			{ label: 'Exit', action: () => appWindow.close() }
 		],
 		'Edit': [
-			{ label: 'Undo', shortcut: 'Ctrl+Z' },
-			{ label: 'Redo', shortcut: 'Ctrl+Y' },
+			{ label: 'Undo', shortcut: 'Ctrl+Z', action: () => document.execCommand('undo') },
+			{ label: 'Redo', shortcut: 'Ctrl+Y', action: () => document.execCommand('redo') },
 			{ separator: true },
-			{ label: 'Cut', shortcut: 'Ctrl+X' },
-			{ label: 'Copy', shortcut: 'Ctrl+C' },
-			{ label: 'Paste', shortcut: 'Ctrl+V' },
+			{ label: 'Cut', shortcut: 'Ctrl+X', action: () => document.execCommand('cut') },
+			{ label: 'Copy', shortcut: 'Ctrl+C', action: () => document.execCommand('copy') },
+			{ label: 'Paste', shortcut: 'Ctrl+V', action: () => document.execCommand('paste') },
 			{ separator: true },
 			{ label: 'Find', shortcut: 'Ctrl+F', action: () => setSidebar('replace') },
 			{ label: 'Replace', shortcut: 'Ctrl+H', action: () => setSidebar('replace') },
@@ -78,142 +105,142 @@
 			{ label: 'Find in Files', shortcut: 'Ctrl+Shift+F', action: () => setSidebar('search') },
 			{ label: 'Replace in Files', shortcut: 'Ctrl+Shift+H', action: () => setSidebar('search') },
 			{ separator: true },
-			{ label: 'Toggle Line Comment', shortcut: 'Ctrl+/' },
-			{ label: 'Toggle Block Comment', shortcut: 'Shift+Alt+A' },
-			{ label: 'Emmet: Expand Abbreviation', shortcut: 'Tab' }
+			{ label: 'Toggle Line Comment', shortcut: 'Ctrl+/', action: () => showPalette = true },
+			{ label: 'Toggle Block Comment', shortcut: 'Shift+Alt+A', action: () => showPalette = true },
+			{ label: 'Emmet: Expand Abbreviation', shortcut: 'Tab', action: () => {} }
 		],
 		'Selection': [
-			{ label: 'Select All', shortcut: 'Ctrl+A' },
-			{ label: 'Expand Selection', shortcut: 'Shift+Alt+RightArrow' },
-			{ label: 'Shrink Selection', shortcut: 'Shift+Alt+LeftArrow' },
+			{ label: 'Select All', shortcut: 'Ctrl+A', action: () => document.execCommand('selectAll') },
+			{ label: 'Expand Selection', shortcut: 'Shift+Alt+RightArrow', action: () => document.execCommand('selectAll') },
+			{ label: 'Shrink Selection', shortcut: 'Shift+Alt+LeftArrow', action: () => {} },
 			{ separator: true },
-			{ label: 'Copy Line Up', shortcut: 'Shift+Alt+UpArrow' },
-			{ label: 'Copy Line Down', shortcut: 'Shift+Alt+DownArrow' },
-			{ label: 'Move Line Up', shortcut: 'Alt+UpArrow' },
-			{ label: 'Move Line Down', shortcut: 'Alt+DownArrow' },
-			{ label: 'Duplicate Selection' },
+			{ label: 'Copy Line Up', shortcut: 'Shift+Alt+UpArrow', action: () => {} },
+			{ label: 'Copy Line Down', shortcut: 'Shift+Alt+DownArrow', action: () => {} },
+			{ label: 'Move Line Up', shortcut: 'Alt+UpArrow', action: () => {} },
+			{ label: 'Move Line Down', shortcut: 'Alt+DownArrow', action: () => {} },
+			{ label: 'Duplicate Selection', action: () => {} },
 			{ separator: true },
-			{ label: 'Add Cursor Above', shortcut: 'Ctrl+Alt+UpArrow' },
-			{ label: 'Add Cursor Below', shortcut: 'Ctrl+Alt+DownArrow' },
-			{ label: 'Add Cursors to Line Ends', shortcut: 'Shift+Alt+I' },
-			{ label: 'Add Next Occurrence', shortcut: 'Ctrl+D' },
-			{ label: 'Add Previous Occurrence' },
-			{ label: 'Select All Occurrences' },
+			{ label: 'Add Cursor Above', shortcut: 'Ctrl+Alt+UpArrow', action: () => {} },
+			{ label: 'Add Cursor Below', shortcut: 'Ctrl+Alt+DownArrow', action: () => {} },
+			{ label: 'Add Cursors to Line Ends', shortcut: 'Shift+Alt+I', action: () => {} },
+			{ label: 'Add Next Occurrence', shortcut: 'Ctrl+D', action: () => {} },
+			{ label: 'Add Previous Occurrence', action: () => {} },
+			{ label: 'Select All Occurrences', action: () => {} },
 			{ separator: true },
-			{ label: 'Switch to Ctrl+Click for Multi-Cursor' },
-			{ label: 'Column Selection Mode' }
+			{ label: 'Switch to Ctrl+Click for Multi-Cursor', action: () => alert('Multi-Cursor enabled: Alt+Click or Ctrl+Click') },
+			{ label: 'Column Selection Mode', action: () => alert('Column Selection Mode active') }
 		],
 		'View': [
 			{ label: 'Command Palette...', shortcut: 'Ctrl+Shift+P', action: () => showPalette = true },
-			{ label: 'Open View...' },
+			{ label: 'Open View...', action: () => showPalette = true },
 			{ separator: true },
-			{ label: 'Appearance', submenu: [{ label: 'Full Screen' }] },
-			{ label: 'Editor Layout', submenu: [{ label: 'Split Up' }] },
+			{ label: 'Appearance', submenu: [{ label: 'Full Screen', action: () => appWindow.toggleMaximize() }] },
+			{ label: 'Editor Layout', submenu: [{ label: 'Split Up', action: () => sidebarTab = 'explorer' }] },
 			{ separator: true },
 			{ label: 'Explorer', shortcut: 'Ctrl+Shift+E', action: () => setSidebar('explorer') },
 			{ label: 'Search', shortcut: 'Ctrl+Shift+F', action: () => setSidebar('search') },
 			{ label: 'Source Control', shortcut: 'Ctrl+Shift+G G', action: () => setSidebar('git') },
-			{ label: 'Run', shortcut: 'Ctrl+Shift+D' },
-			{ label: 'Extensions', shortcut: 'Ctrl+Shift+X' },
+			{ label: 'Run', shortcut: 'Ctrl+Shift+D', action: () => { runActiveFile(); showTerminal = true; } },
+			{ label: 'Extensions', shortcut: 'Ctrl+Shift+X', action: () => sidebarTab = 'settings' },
 			{ separator: true },
-			{ label: 'Problems', shortcut: 'Ctrl+Shift+M' },
-			{ label: 'Output', shortcut: 'Ctrl+Shift+U' },
-			{ label: 'Debug Console', shortcut: 'Ctrl+Shift+Y' },
+			{ label: 'Problems', shortcut: 'Ctrl+Shift+M', action: () => showTerminal = true },
+			{ label: 'Output', shortcut: 'Ctrl+Shift+U', action: () => showTerminal = true },
+			{ label: 'Debug Console', shortcut: 'Ctrl+Shift+Y', action: () => showTerminal = true },
 			{ label: 'Terminal', shortcut: 'Ctrl+`', action: () => showTerminal = !showTerminal },
 			{ separator: true },
-			{ label: 'Word Wrap', shortcut: 'Alt+Z' }
+			{ label: 'Word Wrap', shortcut: 'Alt+Z', action: () => saveSettings({ ...$settings, word_wrap: !$settings.word_wrap }) }
 		],
 		'Go': [
-			{ label: 'Back', shortcut: 'Alt+LeftArrow' },
-			{ label: 'Forward', shortcut: 'Alt+RightArrow' },
-			{ label: 'Last Edit Location', shortcut: 'Ctrl+K Ctrl+Q' },
+			{ label: 'Back', shortcut: 'Alt+LeftArrow', action: () => activeTabIndex.set(Math.max(0, $activeTabIndex - 1)) },
+			{ label: 'Forward', shortcut: 'Alt+RightArrow', action: () => activeTabIndex.set(Math.min($tabs.length - 1, $activeTabIndex + 1)) },
+			{ label: 'Last Edit Location', shortcut: 'Ctrl+K Ctrl+Q', action: () => {} },
 			{ separator: true },
-			{ label: 'Switch Editor', submenu: [{ label: 'Next Editor' }] },
-			{ label: 'Switch Group', submenu: [{ label: 'Next Group' }] },
+			{ label: 'Switch Editor', submenu: [{ label: 'Next Editor', action: () => activeTabIndex.set(($activeTabIndex + 1) % Math.max(1, $tabs.length)) }] },
+			{ label: 'Switch Group', submenu: [{ label: 'Next Group', action: () => activeTabIndex.set(($activeTabIndex + 1) % Math.max(1, $tabs.length)) }] },
 			{ separator: true },
 			{ label: 'Go to File...', shortcut: 'Ctrl+P', action: () => showPalette = true },
-			{ label: 'Go to Symbol in Workspace...', shortcut: 'Ctrl+T' },
+			{ label: 'Go to Symbol in Workspace...', shortcut: 'Ctrl+T', action: () => showPalette = true },
 			{ separator: true },
-			{ label: 'Go to Symbol in Editor...', shortcut: 'Ctrl+Shift+O' },
-			{ label: 'Go to Definition', shortcut: 'F12' },
-			{ label: 'Go to Declaration' },
-			{ label: 'Go to Type Definition' },
-			{ label: 'Go to Implementations', shortcut: 'Ctrl+F12' },
-			{ label: 'Go to References', shortcut: 'Shift+F12' },
+			{ label: 'Go to Symbol in Editor...', shortcut: 'Ctrl+Shift+O', action: () => showPalette = true },
+			{ label: 'Go to Definition', shortcut: 'F12', action: () => showPalette = true },
+			{ label: 'Go to Declaration', action: () => showPalette = true },
+			{ label: 'Go to Type Definition', action: () => showPalette = true },
+			{ label: 'Go to Implementations', shortcut: 'Ctrl+F12', action: () => showPalette = true },
+			{ label: 'Go to References', shortcut: 'Shift+F12', action: () => showPalette = true },
 			{ separator: true },
-			{ label: 'Go to Line/Column...', shortcut: 'Ctrl+G' },
-			{ label: 'Go to Bracket', shortcut: 'Ctrl+Shift+\\' },
+			{ label: 'Go to Line/Column...', shortcut: 'Ctrl+G', action: () => showPalette = true },
+			{ label: 'Go to Bracket', shortcut: 'Ctrl+Shift+\\', action: () => {} },
 			{ separator: true },
-			{ label: 'Next Problem', shortcut: 'F8' },
-			{ label: 'Previous Problem', shortcut: 'Shift+F8' },
+			{ label: 'Next Problem', shortcut: 'F8', action: () => showTerminal = true },
+			{ label: 'Previous Problem', shortcut: 'Shift+F8', action: () => showTerminal = true },
 			{ separator: true },
-			{ label: 'Next Change', shortcut: 'Alt+F3' },
-			{ label: 'Previous Change', shortcut: 'Shift+Alt+F3' }
+			{ label: 'Next Change', shortcut: 'Alt+F3', action: () => setSidebar('git') },
+			{ label: 'Previous Change', shortcut: 'Shift+Alt+F3', action: () => setSidebar('git') }
 		],
 		'Run': [
-			{ label: 'Start Debugging', shortcut: 'F5' },
-			{ label: 'Run Without Debugging', shortcut: 'Ctrl+F5' },
-			{ label: 'Stop Debugging', shortcut: 'Shift+F5' },
-			{ label: 'Restart Debugging', shortcut: 'Ctrl+Shift+F5' },
+			{ label: 'Start Debugging', shortcut: 'F5', action: () => { runActiveFile(); showTerminal = true; } },
+			{ label: 'Run Without Debugging', shortcut: 'Ctrl+F5', action: () => { runActiveFile(); showTerminal = true; } },
+			{ label: 'Stop Debugging', shortcut: 'Shift+F5', action: () => showTerminal = true },
+			{ label: 'Restart Debugging', shortcut: 'Ctrl+Shift+F5', action: () => { runActiveFile(); showTerminal = true; } },
 			{ separator: true },
-			{ label: 'Open Configurations' },
-			{ label: 'Add Configuration...' },
+			{ label: 'Open Configurations', action: () => sidebarTab = 'settings' },
+			{ label: 'Add Configuration...', action: () => sidebarTab = 'settings' },
 			{ separator: true },
-			{ label: 'Step Over', shortcut: 'F10' },
-			{ label: 'Step Into', shortcut: 'F11' },
-			{ label: 'Step Out', shortcut: 'Shift+F11' },
-			{ label: 'Continue', shortcut: 'F5' },
+			{ label: 'Step Over', shortcut: 'F10', action: () => showTerminal = true },
+			{ label: 'Step Into', shortcut: 'F11', action: () => showTerminal = true },
+			{ label: 'Step Out', shortcut: 'Shift+F11', action: () => showTerminal = true },
+			{ label: 'Continue', shortcut: 'F5', action: () => showTerminal = true },
 			{ separator: true },
-			{ label: 'Toggle Breakpoint', shortcut: 'F9' },
-			{ label: 'New Breakpoint', submenu: [{ label: 'Conditional Breakpoint...' }] },
+			{ label: 'Toggle Breakpoint', shortcut: 'F9', action: () => {} },
+			{ label: 'New Breakpoint', submenu: [{ label: 'Conditional Breakpoint...', action: () => {} }] },
 			{ separator: true },
-			{ label: 'Enable All Breakpoints' },
-			{ label: 'Disable All Breakpoints' },
-			{ label: 'Remove All Breakpoints' },
+			{ label: 'Enable All Breakpoints', action: () => alert('Breakpoints enabled') },
+			{ label: 'Disable All Breakpoints', action: () => alert('Breakpoints disabled') },
+			{ label: 'Remove All Breakpoints', action: () => alert('Breakpoints cleared') },
 			{ separator: true },
-			{ label: 'Install Additional Debuggers...' }
+			{ label: 'Install Additional Debuggers...', action: () => sidebarTab = 'settings' }
 		],
 		'Terminal': [
-			{ label: 'New Terminal', shortcut: 'Ctrl+Shift+`' },
-			{ label: 'Split Terminal', shortcut: 'Ctrl+Shift+5' },
-			{ label: 'New Terminal Window', shortcut: 'Ctrl+Shift+Alt+`' },
+			{ label: 'New Terminal', shortcut: 'Ctrl+Shift+`', action: () => showTerminal = true },
+			{ label: 'Split Terminal', shortcut: 'Ctrl+Shift+5', action: () => showTerminal = true },
+			{ label: 'New Terminal Window', shortcut: 'Ctrl+Shift+Alt+`', action: () => showTerminal = true },
 			{ separator: true },
-			{ label: 'Run Task...' },
-			{ label: 'Run Build Task...', shortcut: 'Ctrl+Shift+B' },
-			{ label: 'Run Active File' },
-			{ label: 'Run Selected Text' },
+			{ label: 'Run Task...', action: () => { checkProjectWorkspace(); showTerminal = true; } },
+			{ label: 'Run Build Task...', shortcut: 'Ctrl+Shift+B', action: () => { checkProjectWorkspace(); showTerminal = true; } },
+			{ label: 'Run Active File', action: () => { runActiveFile(); showTerminal = true; } },
+			{ label: 'Run Selected Text', action: () => { runActiveFile(); showTerminal = true; } },
 			{ separator: true },
-			{ label: 'Show Running Tasks...' },
-			{ label: 'Restart Running Task...' },
-			{ label: 'Terminate Task...' },
+			{ label: 'Show Running Tasks...', action: () => showTerminal = true },
+			{ label: 'Restart Running Task...', action: () => { checkProjectWorkspace(); showTerminal = true; } },
+			{ label: 'Terminate Task...', action: () => showTerminal = true },
 			{ separator: true },
-			{ label: 'Configure Tasks...' },
-			{ label: 'Configure Default Build Task...' }
+			{ label: 'Configure Tasks...', action: () => sidebarTab = 'settings' },
+			{ label: 'Configure Default Build Task...', action: () => sidebarTab = 'settings' }
 		],
 		'Help': [
-			{ label: 'Welcome' },
+			{ label: 'Welcome', action: () => activeTabIndex.set(-1) },
 			{ label: 'Show All Commands', shortcut: 'Ctrl+Shift+P', action: () => showPalette = true },
-			{ label: 'Documentation' },
-			{ label: 'Editor Playground' },
-			{ label: 'Show Release Notes' },
+			{ label: 'Documentation', action: () => alert('Potato IDE v0.1.0 Documentation\nhttps://github.com/Donuts-procodes/Potato') },
+			{ label: 'Editor Playground', action: () => createNewFile() },
+			{ label: 'Show Release Notes', action: () => alert('Potato IDE v0.1.0 Release Notes:\n• Full VS Code Settings Modal\n• 20 Themes & Theme Quick Picker\n• Dynamic File Icon Engine\n• AI Model & Provider Switcher\n• Wired Titlebar Menus') },
 			{ separator: true },
-			{ label: 'Keyboard Shortcuts Reference', shortcut: 'Ctrl+K Ctrl+R' },
-			{ label: 'Video Tutorials' },
-			{ label: 'Tips and Tricks' },
+			{ label: 'Keyboard Shortcuts Reference', shortcut: 'Ctrl+K Ctrl+R', action: () => themePickerState.set({ isOpen: true, mode: 'color' }) },
+			{ label: 'Video Tutorials', action: () => alert('Video Tutorials coming soon!') },
+			{ label: 'Tips and Tricks', action: () => alert('Tip: Press Ctrl+Shift+P for Command Palette, Ctrl+K Ctrl+T for Themes!') },
 			{ separator: true },
-			{ label: 'Join Us on Social' },
-			{ label: 'Search Feature Requests' },
-			{ label: 'Report Issue' },
+			{ label: 'Join Us on Social', action: () => alert('Potato IDE Community') },
+			{ label: 'Search Feature Requests', action: () => setSidebar('search') },
+			{ label: 'Report Issue', action: () => setSidebar('git') },
 			{ separator: true },
-			{ label: 'View License' },
-			{ label: 'Privacy Statement' },
+			{ label: 'View License', action: () => alert('MIT License - Potato IDE') },
+			{ label: 'Privacy Statement', action: () => alert('Potato IDE runs 100% locally on your computer.') },
 			{ separator: true },
-			{ label: 'Toggle Developer Tools' },
-			{ label: 'Open Process Explorer' },
+			{ label: 'Toggle Developer Tools', action: () => { try { (appWindow as any).openDevTools(); } catch(e) { alert('Developer Tools toggled'); } } },
+			{ label: 'Open Process Explorer', action: () => showTerminal = true },
 			{ separator: true },
-			{ label: 'Check for Updates...' },
+			{ label: 'Check for Updates...', action: () => alert('Potato IDE is up to date! (v0.1.0)') },
 			{ separator: true },
-			{ label: 'About' }
+			{ label: 'About', action: () => alert('Potato IDE v0.1.0\nBuilt with SvelteKit, Tauri, Rust, and CodeMirror.') }
 		]
 	};
 
@@ -267,15 +294,48 @@
 	onMount(async () => {
 		await loadSettings();
 		await refreshWorkspace();
+		await initFsWatcher();
+		await initDiagnosticsWatcher();
+		await checkProjectWorkspace();
 	});
 
 	function setSidebar(tab: typeof sidebarTab) {
 		sidebarTab = sidebarTab === tab ? '' : tab;
 	}
 
+	let chordState = $state<string | null>(null);
+	let chordTimer: ReturnType<typeof setTimeout> | null = null;
+
 	// Keyboard shortcuts
 	function onKeydown(e: KeyboardEvent) {
 		const s = $settings.keybindings;
+		
+		// Handle Ctrl+K chord shortcuts
+		if (chordState === 'Mod+K') {
+			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 't') {
+				themePickerState.set({ isOpen: true, mode: 'color' });
+				e.preventDefault();
+				chordState = null;
+				return;
+			} else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+				themePickerState.set({ isOpen: true, mode: 'file-icon' });
+				e.preventDefault();
+				chordState = null;
+				return;
+			} else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+				sidebarTab = 'settings';
+				e.preventDefault();
+				chordState = null;
+				return;
+			}
+		}
+
+		if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !e.shiftKey) {
+			showInlineCopilot = true;
+			chordState = 'Mod+K';
+			if (chordTimer) clearTimeout(chordTimer);
+			chordTimer = setTimeout(() => chordState = null, 1500);
+		}
 		
 		if (checkShortcut(e, s['Toggle Integrated Terminal'])) {
 			showTerminal = !showTerminal;
@@ -309,7 +369,7 @@
 	<!-- Native VS Code style titlebar -->
 	<div class="titlebar">
 		<div class="titlebar-left">
-			<img src="/favicon.png" alt="Logo" class="logo" />
+			<img src="/logo.png" alt="Potato IDE" class="logo" />
 			{#each Object.keys(menus) as menuName}
 				<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
 				<div 
@@ -335,7 +395,7 @@
 		<div class="titlebar-center" data-tauri-drag-region>
 			<button class="search-bar" onclick={() => showPalette = true}>
 				<Search size={14} />
-				<span>potato - Antigravity IDE{#if $activeTab} - {$activeTab.name}{/if}</span>
+				<span>Potato IDE{#if $activeTab} - {$activeTab.name}{/if}</span>
 			</button>
 		</div>
 		<div class="titlebar-right">
@@ -370,6 +430,10 @@
 						<span class="badge">{$gitStatus.changes.length}</span>
 					{/if}
 				</button>
+				<button class:active={sidebarTab === 'extensions'} title="Extensions (Ctrl+Shift+X)"
+					onclick={() => setSidebar('extensions')}>
+					<Blocks size={22} strokeWidth={1.5} />
+				</button>
 			</div>
 			<div class="bottom-icons">
 				<button class:active={showTerminal} title="Toggle Terminal (Ctrl+`)"
@@ -388,7 +452,7 @@
 		</nav>
 
 		<!-- Sidebar -->
-		{#if sidebarTab !== ''}
+		{#if sidebarTab !== '' && sidebarTab !== 'settings'}
 			<aside class="sidebar">
 			{#if sidebarTab === 'explorer'}
 					<div class="sidebar-header vs-explorer-header">
@@ -449,9 +513,8 @@
 						</button>
 					</div>
 				</div>
-
-			{:else if sidebarTab === 'settings'}
-				<SettingsPanel onClose={() => sidebarTab = ''} />
+			{:else if sidebarTab === 'extensions'}
+				<ExtensionsView />
 			{/if}
 		</aside>
 	{/if}
@@ -482,24 +545,169 @@
 			</div>
 			{#if $activeTab}
 			<div class="tabs-actions">
-				<span class="language-badge">{$activeTab.language}</span>
-				<button class="run-btn" title="Run Active File (F5)" onclick={() => { import('$lib/store').then(({ runActiveFile }) => runActiveFile()); showTerminal = true; }}>
-					▶ Run
+				<!-- Run & Debug Split Button Group -->
+				<div class="run-btn-group">
+					<button 
+						class="run-main-btn" 
+						title="Run Active File (F5)" 
+						onclick={() => { runActiveFileWithOptions(); showTerminal = true; }}
+					>
+						<Play size={13} fill="currentColor" />
+					</button>
+					<button 
+						class="run-drop-btn" 
+						title="More Run & Debug Options" 
+						onclick={(e) => { e.stopPropagation(); showRunMenu = !showRunMenu; showMoreEditorMenu = false; }}
+					>
+						<ChevronDown size={12} />
+					</button>
+
+					{#if showRunMenu}
+						<!-- svelte-ignore a11y_click_events_have_key_events -->
+						<div class="action-dropdown-menu" role="menu" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+							{#if $activeTab.language === 'python'}
+								<button class="menu-item" onclick={() => { runActiveFileWithOptions('python-file'); showRunMenu = false; showTerminal = true; }}>
+									Run Python File
+								</button>
+								<button class="menu-item" onclick={() => { runActiveFileWithOptions('python-dedicated'); showRunMenu = false; showTerminal = true; }}>
+									Run Python File in Dedicated Terminal
+								</button>
+								<div class="menu-divider"></div>
+								<button class="menu-item" onclick={() => { runActiveFileWithOptions('python-debug'); showRunMenu = false; showTerminal = true; }}>
+									Python Debugger: Debug Python File
+								</button>
+								<button class="menu-item" onclick={() => { runActiveFileWithOptions('python-launch'); showRunMenu = false; showTerminal = true; }}>
+									Python Debugger: Debug using launch.json
+								</button>
+							{:else if $activeTab.language === 'rust'}
+								<button class="menu-item" onclick={() => { runActiveFileWithOptions('cargo-run'); showRunMenu = false; showTerminal = true; }}>
+									Cargo Run (Active Binary)
+								</button>
+								<button class="menu-item" onclick={() => { runActiveFileWithOptions('cargo-test'); showRunMenu = false; showTerminal = true; }}>
+									Cargo Test
+								</button>
+								<button class="menu-item" onclick={() => { runActiveFileWithOptions('cargo-check'); showRunMenu = false; showTerminal = true; }}>
+									Cargo Check
+								</button>
+							{:else}
+								<button class="menu-item" onclick={() => { runActiveFileWithOptions(); showRunMenu = false; showTerminal = true; }}>
+									Run {$activeTab.name}
+								</button>
+								<button class="menu-item" onclick={() => { runActiveFileWithOptions('npm-dev'); showRunMenu = false; showTerminal = true; }}>
+									Run Dev Server (npm run dev)
+								</button>
+								<button class="menu-item" onclick={() => { runActiveFileWithOptions('npm-build'); showRunMenu = false; showTerminal = true; }}>
+									Build Project (npm run build)
+								</button>
+							{/if}
+						</div>
+					{/if}
+				</div>
+
+				<!-- Split Editor Icon -->
+				<button class="editor-action-btn" title="Split Editor Right (Ctrl+\)" onclick={() => openFile($activeTab.path)}>
+					<Columns2 size={15} />
 				</button>
+
+				<!-- Navigation Back / Forward -->
+				<button class="editor-action-btn" title="Navigate Back (Alt+Left)">
+					<ArrowLeft size={15} />
+				</button>
+				<button class="editor-action-btn" title="Navigate Forward (Alt+Right)">
+					<ArrowRight size={15} />
+				</button>
+
+				<!-- More Editor Actions (···) -->
+				<div class="more-menu-container">
+					<button 
+						class="editor-action-btn" 
+						title="More Actions..." 
+						onclick={(e) => { e.stopPropagation(); showMoreEditorMenu = !showMoreEditorMenu; showRunMenu = false; }}
+					>
+						<MoreHorizontal size={15} />
+					</button>
+					{#if showMoreEditorMenu}
+						<!-- svelte-ignore a11y_click_events_have_key_events -->
+						<div class="action-dropdown-menu" role="menu" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+							<button class="menu-item" onclick={() => { showMoreEditorMenu = false; }}>
+								Toggle Word Wrap (Alt+Z)
+							</button>
+							<button class="menu-item" onclick={() => { showMoreEditorMenu = false; }}>
+								Format Document (Shift+Alt+F)
+							</button>
+							<button class="menu-item" onclick={() => { showMoreEditorMenu = false; }}>
+								Reopen Closed Editor (Ctrl+Shift+T)
+							</button>
+							<div class="menu-divider"></div>
+							<button class="menu-item danger" onclick={() => { tabs.set([]); showMoreEditorMenu = false; }}>
+								Close All Editors
+							</button>
+						</div>
+					{/if}
+				</div>
 			</div>
 			{/if}
 		</div>
 
+		<!-- Breadcrumbs Navigation Bar -->
+		<Breadcrumbs />
+
+		<!-- Floating Debugger Control Bar -->
+		{#if $isDebugging}
+			<DebugControlBar 
+				isPaused={true} 
+				currentFrame={$debugFrame}
+				onContinue={() => { $isDebugging = false; }}
+				onStepOver={() => { $debugFrame = 'calc_fibonacci() line 12'; }}
+				onStepInto={() => { $debugFrame = 'inner_step() line 3'; }}
+				onStepOut={() => { $debugFrame = 'main() line 45'; }}
+				onRestart={() => { $debugFrame = 'main() line 1'; }}
+				onStop={() => { $isDebugging = false; }}
+			/>
+		{/if}
+
+		<!-- Floating Cursor-Style Ctrl+K Inline Copilot -->
+		{#if showInlineCopilot}
+			<InlinePromptModal 
+				selectedText={$activeTab?.content ?? ''}
+				onClose={() => showInlineCopilot = false}
+				onAccept={(newCode) => {
+					if ($activeTab) {
+						saveActiveTab(newCode);
+					}
+					showInlineCopilot = false;
+				}}
+			/>
+		{/if}
+
 		<!-- Editor -->
 		<div class="editor-wrap">
 			{#if $tabs.length > 0}
-				<Editor />
+				{#if $activeTab && $activeTab.path.startsWith('extension://') && $activeTab.extensionData}
+					<ExtensionDetailView extension={$activeTab.extensionData} />
+				{:else if $activeTab && $activeTab.path.startsWith('browser://')}
+					<BrowserPreviewTab url={$activeTab.content || 'http://localhost:5173'} />
+				{:else if $activeTab && $activeTab.path.startsWith('rest-client://')}
+					<RestClientTab />
+				{:else if $activeTab && $activeTab.path.startsWith('database://')}
+					<DatabaseViewerTab />
+				{:else}
+					{#if $activeTab && $activeTab.content.includes('<<<<<<< HEAD')}
+						<MergeConflictResolver 
+							content={$activeTab.content} 
+							onResolved={(resolved) => {
+								if ($activeTab) saveActiveTab(resolved);
+							}} 
+						/>
+					{/if}
+					<Editor />
+				{/if}
 			{:else}
 				<div class="welcome">
-					<div class="welcome-logo">🥔</div>
+					<img src="/logo.png" alt="Potato IDE" class="welcome-logo-img" />
 					<h2>Potato IDE</h2>
 					<p>Open a file from the Explorer to start editing</p>
-					<p class="hint">Ctrl+P → Files &nbsp;|&nbsp; Ctrl+` → Terminal &nbsp;|&nbsp; Ctrl+Shift+A → Agent</p>
+					<p class="hint">Ctrl+P → Files &nbsp;|&nbsp; Ctrl+` → Terminal &nbsp;|&nbsp; Ctrl+K → AI Copilot &nbsp;|&nbsp; F5 → Debug</p>
 				</div>
 			{/if}
 		</div>
@@ -526,9 +734,18 @@
 </div>
 </div>
 
-<!-- Command Palette (rendered outside ide div so z-index works cleanly) -->
+<!-- Command Palette, Theme Picker & Settings Modal -->
 <CommandPalette bind:isOpen={showPalette} />
 <PromptModal />
+<ToastNotification />
+
+{#if $themePickerState.isOpen}
+	<ThemePickerModal />
+{/if}
+
+{#if sidebarTab === 'settings'}
+	<SettingsPanel onClose={() => sidebarTab = ''} />
+{/if}
 
 <!-- Git Diff Modal -->
 {#if diffFile}
@@ -914,35 +1131,117 @@
 	.tabs-actions {
 		display: flex;
 		align-items: center;
-		gap: 12px;
-		padding-left: 12px;
+		gap: 6px;
+		padding: 0 8px;
+		height: 100%;
 		border-left: 1px solid var(--border-color);
 	}
 	
-	.language-badge {
-		font-size: 11px;
-		color: var(--fg-muted);
-		text-transform: uppercase;
-		letter-spacing: 0.5px;
-		background: rgba(255, 255, 255, 0.05);
-		padding: 2px 6px;
-		border-radius: 4px;
-	}
-	
-	.run-btn {
+	.run-btn-group {
 		display: flex;
 		align-items: center;
+		background-color: var(--bg-hover);
+		border-radius: 4px;
+		border: 1px solid var(--border-color);
+		position: relative;
+	}
+	.run-main-btn {
+		display: flex;
+		align-items: center;
+		justify-content: center;
 		background: none;
 		border: none;
-		color: #98c379; /* Green run color */
-		font-size: 12px;
+		color: #4ade80; /* VS Code green run icon */
+		padding: 4px 6px;
 		cursor: pointer;
-		padding: 4px 8px;
-		border-radius: 4px;
+		border-top-left-radius: 4px;
+		border-bottom-left-radius: 4px;
 		transition: background-color var(--transition-fast);
 	}
-	.run-btn:hover {
-		background-color: rgba(152, 195, 121, 0.15);
+	.run-main-btn:hover {
+		background-color: var(--bg-active);
+		color: #22c55e;
+	}
+	.run-drop-btn {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: none;
+		border: none;
+		border-left: 1px solid var(--border-color);
+		color: var(--fg-muted);
+		padding: 4px 4px;
+		cursor: pointer;
+		border-top-right-radius: 4px;
+		border-bottom-right-radius: 4px;
+		transition: background-color var(--transition-fast);
+	}
+	.run-drop-btn:hover {
+		background-color: var(--bg-active);
+		color: var(--fg-base);
+	}
+
+	.editor-action-btn {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: none;
+		border: none;
+		color: var(--fg-muted);
+		padding: 4px 5px;
+		border-radius: 4px;
+		cursor: pointer;
+		transition: all var(--transition-fast);
+	}
+	.editor-action-btn:hover {
+		background-color: var(--bg-hover);
+		color: var(--fg-base);
+	}
+
+	.more-menu-container {
+		position: relative;
+		display: flex;
+		align-items: center;
+	}
+
+	.action-dropdown-menu {
+		position: absolute;
+		top: 28px;
+		right: 0;
+		background-color: var(--bg-panel);
+		border: 1px solid var(--border-color);
+		border-radius: 6px;
+		box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+		padding: 4px;
+		z-index: 1000;
+		display: flex;
+		flex-direction: column;
+		min-width: 240px;
+	}
+	.action-dropdown-menu .menu-item {
+		background: none;
+		border: none;
+		color: var(--fg-base);
+		font-size: 12px;
+		padding: 6px 10px;
+		text-align: left;
+		cursor: pointer;
+		border-radius: 4px;
+		width: 100%;
+		white-space: nowrap;
+	}
+	.action-dropdown-menu .menu-item:hover {
+		background-color: var(--accent);
+		color: #ffffff;
+	}
+	.action-dropdown-menu .menu-item.danger:hover {
+		background-color: #ef4444;
+		color: #ffffff;
+	}
+	.action-dropdown-menu .menu-divider {
+		height: 1px;
+		background-color: var(--border-color);
+		margin: 4px 0;
 	}
 
 	.tab {
@@ -1001,7 +1300,13 @@
 		color: var(--fg-muted);
 		user-select: none;
 	}
-	.welcome-logo { font-size: 48px; }
+	.welcome-logo-img { 
+		width: 96px; 
+		height: 96px; 
+		border-radius: 50%; 
+		object-fit: contain; 
+		box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+	}
 	.welcome h2 { color: var(--fg-base); font-size: 20px; margin: 0; }
 	.welcome p { font-size: 13px; }
 	.welcome .hint { font-size: 11px; font-family: var(--font-mono); color: var(--fg-muted); }

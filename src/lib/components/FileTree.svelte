@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { ChevronRight, ChevronDown, File, Folder, FilePlus, FolderPlus, Trash2, Pencil } from 'lucide-svelte';
+	import { ChevronRight, ChevronDown, FilePlus, FolderPlus, Trash2, Pencil } from 'lucide-svelte';
 	import type { FileNode } from '$lib/store';
 	import { openFile, refreshWorkspace, gitStatus, workspace, promptUser } from '$lib/store';
 	import { invoke } from '@tauri-apps/api/core';
 	import FileTree from './FileTree.svelte';
+	import FileIcon from './FileIcon.svelte';
 
 	let { node, depth = 0 }: { node: FileNode; depth?: number } = $props();
 
@@ -132,11 +133,10 @@
 				<span class="arrow">
 					{#if expanded}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
 				</span>
-				<Folder size={14} class="icon folder-icon" />
 			{:else}
 				<span class="arrow spacer"></span>
-				<File size={14} class="icon file-icon" />
 			{/if}
+			<FileIcon filename={node.name} isDir={node.is_dir} expanded={expanded} size={14} />
 			<span class="label" class:git-modified={nodeGitChange && !nodeGitChange.status.includes('??')} class:git-untracked={nodeGitChange && nodeGitChange.status.includes('??')}>
 				{node.name}
 			</span>
@@ -151,11 +151,7 @@
 			<div class="tree-node" style="padding-left: {(depth + 1) * 12}px">
 				<div class="node-row" style="cursor: default; background: transparent;">
 					<span class="arrow spacer"></span>
-					{#if creatingType === 'file'}
-						<File size={14} class="icon file-icon" />
-					{:else}
-						<Folder size={14} class="icon folder-icon" />
-					{/if}
+					<FileIcon isDir={creatingType === 'folder'} size={14} />
 					<!-- svelte-ignore a11y_autofocus -->
 					<input
 						class="rename-input"

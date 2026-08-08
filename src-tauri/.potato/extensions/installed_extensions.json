@@ -1,0 +1,110 @@
+[
+  {
+    "id": "zhuangtongfa.Material-theme",
+    "name": "One Dark Pro",
+    "publisher": "binaryify",
+    "version": "3.17.1",
+    "description": "Atom's iconic One Dark theme for VS Code with rich color syntax.",
+    "icon": "🎨",
+    "category": "Themes",
+    "is_installed": true,
+    "is_enabled": true,
+    "theme_colors": {
+      "--bg-panel": "#21252b",
+      "--border-color": "#181a1f",
+      "--accent": "#61afef",
+      "--fg-base": "#abb2bf",
+      "--bg-base": "#282c34"
+    }
+  },
+  {
+    "id": "dracula-theme.theme-dracula",
+    "name": "Dracula Official",
+    "publisher": "Dracula Theme",
+    "version": "2.25.0",
+    "description": "Official dark theme for VS Code featuring dark purple palette.",
+    "icon": "🧛",
+    "category": "Themes",
+    "is_installed": true,
+    "is_enabled": true,
+    "theme_colors": {
+      "--accent": "#bd93f9",
+      "--border-color": "#44475a",
+      "--fg-base": "#f8f8f2",
+      "--bg-panel": "#1e1f29",
+      "--bg-base": "#282a36"
+    }
+  },
+  {
+    "id": "PKief.material-icon-theme",
+    "name": "Material Icon Theme",
+    "publisher": "PKief",
+    "version": "5.1.0",
+    "description": "Material Design Icons for VS Code files and folders.",
+    "icon": "📁",
+    "category": "Icon Themes",
+    "is_installed": true,
+    "is_enabled": true,
+    "theme_colors": null
+  },
+  {
+    "id": "rust-lang.rust-analyzer",
+    "name": "rust-analyzer",
+    "publisher": "rust-lang",
+    "version": "0.4.2000",
+    "description": "Rust language support with fast code completion and diagnostic checks.",
+    "icon": "🦀",
+    "category": "Programming Languages",
+    "is_installed": true,
+    "is_enabled": true,
+    "theme_colors": null
+  },
+  {
+    "id": "ms-python.python",
+    "name": "Python",
+    "publisher": "Microsoft",
+    "version": "2024.2.0",
+    "description": "Python language support with Pylance, debugging, and linting.",
+    "icon": "🐍",
+    "category": "Programming Languages",
+    "is_installed": true,
+    "is_enabled": true,
+    "theme_colors": null
+  },
+  {
+    "id": "esbenp.prettier-vscode",
+    "name": "Prettier - Code formatter",
+    "publisher": "Prettier",
+    "version": "10.4.0",
+    "description": "Code formatter using Prettier for JS, TS, HTML, CSS, JSON, Markdown.",
+    "icon": "✨",
+    "category": "Formatters",
+    "is_installed": true,
+    "is_enabled": true,
+    "theme_colors": null
+  },
+  {
+    "id": "bradlc.vscode-tailwindcss",
+    "name": "Tailwind CSS IntelliSense",
+    "publisher": "Tailwind Labs",
+    "version": "0.10.5",
+    "description": "IntelliSense for Tailwind CSS class completion and syntax highlighting.",
+    "icon": "🌊",
+    "category": "Linters",
+    "is_installed": true,
+    "is_enabled": true,
+    "theme_colors": null
+  },
+  {
+    "id": "eamodio.gitlens",
+    "name": "GitLens — Git supercharged",
+    "publisher": "GitKraken",
+    "version": "15.0.0",
+    "description": "Supercharge Git within Potato IDE with commit graphs and blame annotations.",
+    "icon": "⎇",
+    "category": "SCM Providers",
+    "is_installed": true,
+    "is_enabled": true,
+    "theme_colors": null
+  }
+]
