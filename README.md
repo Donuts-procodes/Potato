@@ -123,43 +123,86 @@ potato/
 
 ---
 
-## 🚀 Getting Started & Building
+## 📥 Download & Installation
+
+You can download pre-compiled releases directly from the **[GitHub Releases](https://github.com/Donuts-procodes/Potato/releases)** page:
+
+### 🪟 Windows Installation
+1. Download **`Potato IDE_0.1.0_x64_en-US.msi`** or the standalone **`Potato IDE.exe`**.
+2. Run the installer and follow the setup wizard.
+3. Launch **Potato IDE** from your Start Menu or Desktop.
+
+### 🍎 macOS Installation
+1. Download **`Potato IDE.dmg`** (Supports both Apple Silicon M1/M2/M3/M4 & Intel Macs).
+2. Open the `.dmg` file and drag **Potato IDE** to your `/Applications` folder.
+3. *(If macOS shows an unsigned developer alert)*, run this command once in Terminal:
+   ```bash
+   xattr -cr "/Applications/Potato IDE.app"
+   ```
+
+### 🐧 Linux Installation (Ubuntu, Debian, Fedora, Arch)
+* **Debian / Ubuntu (`.deb`)**:
+  ```bash
+  sudo dpkg -i potato-ide_0.1.0_amd64.deb
+  sudo apt-get install -f
+  ```
+* **Universal AppImage (`.AppImage`)**:
+  ```bash
+  chmod +x "Potato IDE.AppImage"
+  ./"Potato IDE.AppImage"
+  ```
+
+---
+
+## 🌐 How to Upload & Release Binaries on GitHub
+
+### Method A: Automated GitHub Actions Release (Recommended)
+This repository includes a pre-configured CI/CD workflow (`.github/workflows/release.yml`). Whenever you create and push a git version tag, GitHub Actions will automatically compile binaries on Windows, macOS, and Linux runners and attach the `.exe`, `.msi`, `.dmg`, and `.AppImage` directly to your GitHub Releases:
+
+```bash
+# 1. Create a version tag
+git tag v0.1.0
+
+# 2. Push the tag to GitHub
+git push origin v0.1.0
+```
+*GitHub will build and publish the release in ~3 minutes under `https://github.com/Donuts-procodes/Potato/releases`.*
+
+### Method B: Manual Build & Upload
+1. Build the release binaries locally on your machine:
+   ```powershell
+   npm run tauri build
+   ```
+2. Navigate to your GitHub repository in your browser:
+   * Go to **Releases** ➔ **Draft a new release**.
+   * Enter tag: `v0.1.0` and title: `Potato IDE v0.1.0`.
+3. Drag & drop the built files from your local directories:
+   * **Windows Installer**: `src-tauri/target/release/bundle/msi/Potato IDE_0.1.0_x64_en-US.msi`
+   * **Windows Standalone**: `src-tauri/target/release/Potato IDE.exe`
+4. Click **Publish Release**!
+
+---
+
+## 🚀 Building From Source
 
 ### Prerequisites
-
 * [Node.js](https://nodejs.org/) (v18+)
 * [Rust](https://www.rust-lang.org/tools/install) (2024 Edition)
 
-### 1. Install Dependencies
-
-```bash
-npm install
-```
-
-### 2. Run in Development Mode (Hot-Reload)
-
-```bash
-npm run tauri dev
-```
-
-### 3. Build Production Executables & Installers
-
 ```powershell
-# 🪟 Windows (Builds Standalone .exe & .msi Installer)
+# 1. Clone the repository
+git clone https://github.com/Donuts-procodes/Potato.git
+cd Potato
+
+# 2. Install frontend dependencies
+npm install
+
+# 3. Launch live hot-reload development mode
+npm run tauri dev
+
+# 4. Compile optimized release bundle
 npm run tauri build
-
-# 🍎 macOS (Universal Binary .dmg & .app bundle)
-npm run tauri build -- --target universal-apple-darwin
-
-# 🐧 Linux (Standalone .deb & .AppImage)
-npm run tauri build -- --bundles deb,appimage
 ```
-
-The compiled binaries will be output to:
-
-* **Windows**: `src-tauri/target/release/Potato IDE.exe`
-* **macOS**: `src-tauri/target/release/bundle/dmg/Potato IDE.dmg`
-* **Linux**: `src-tauri/target/release/bundle/appimage/Potato IDE.AppImage`
 
 ---
 
